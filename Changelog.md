@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Sincronizado `Changelog.md` com todo o histórico de commits e Pull Requests até o PR #9 (2026-12-06).
+
+---
+
+## [main] - 2026-12-06
+
+> PR #10 (`feature/final-project` → `develop`) e PR #9 (`develop` → `main`)
+> Commits: `a35fab7` (2026-09-20) → `9ccefec` → `c270089` (2026-12-06)
+
+### Added
+- Adicionados os snapshots imutáveis de **5 LLMs × 2 cenários** em `runs/<modelo>/<cenario>/` (`chatgpt56sol`, `gemini37flash`, `grok46`, `kimik3`, `sonnet5`), gerados via OpenCode. Os snapshots do cenário 2 incluem o agente `@agente-engenheiro` (`.opencode/agent/agente-engenheiro.md`) e os metadados de billing (tempo, tokens e custo).
+- Adicionada a camada de proveniência em `provenance/`: manifesto SHA-256 por arquivo, classificação de origem e hash raiz de cada snapshot (`scripts/classify_snapshots.py`, com modo `--verify` executado antes e depois de cada campanha para garantir que nenhum benchmark altere os artefatos gerados).
+- Adicionadas as configurações versionadas das campanhas em `benchmark/campaigns/`: qualidade inicial, segurança/SonarQube, smoke funcional, robustez funcional, estabilidade concorrente e carga K6 de 1.000.000 de requisições.
+- Adicionada a rubrica de avaliação arquitetural ponderada (`benchmark/architecture/rubric.json`) e as revisões das 10 execuções com evidências por arquivo/linha (`benchmark/architecture/reviews.json`).
+- Adicionados schemas e seeds SQL externos do avaliador (`benchmark/functional/sql/`), o script de carga `benchmark/k6/million-transfers.js`, os JSON Schemas de manifesto, classificação e revisão (`benchmark/schemas/`) e as regras `benchmark/classification-overrides.json`.
+- Adicionados os executores Python em `scripts/`: `run_benchmark.py`, `run_security_benchmark.py`, `consolidate_security_report.py`, `recover_security_results.py`, `run_functional_benchmark.py`, `run_functional_robustness.py`, `generate_architecture_report.py`, `run_concurrency_stability.py`, `run_k6_benchmark.py` e `analyze_experiments.py`.
+- Adicionados os atalhos Windows `00_executar_todos.bat` a `09_executar_carga_k6.bat`.
+- Adicionados os resultados de todas as campanhas em `artifacts/` (`summary.json` como fonte primária e `report.md` derivado).
+- Adicionado `BENCHMARK_DOCUMENTATION.md` com o protocolo completo, resultados, riscos por execução e limitações metodológicas.
+- Adicionados `docker-compose.yaml` (SonarQube + PostgreSQL local) e `experiments.json` (matriz configurável de modelos e cenários, hoje parte do fluxo legado).
+- Adicionado o ADR-002 em `.agents/decisions.md`: matriz configurável de modelos e cenários com análise local automatizada, substituindo o Langfuse pelo custo nativo do OpenCode.
+- Adicionada a pasta `prompts/` com os prompts dos cenários 1 e 2 (persona do `@agente-engenheiro` + instrução técnica), transcritos literalmente do Apêndice A do TCC.
+
+### Changed
+- Reescrito `README.md` para refletir o benchmark atual: desenho experimental, Agente Engenheiro, integridade e proveniência, 7 campanhas de avaliação, resultados consolidados (ganho arquitetural médio pareado de +34,50 pontos), limitações, instruções de reprodução e estrutura do repositório.
+- Template de ADR em `.agents/decisions.md` passou a registrar a execução OpenCode (modelo, cenário e custo) em vez do trace ID do Langfuse.
+- `.gitignore` passou a ignorar perfis de cobertura (`coverage`, `coverage_*`, `coverage.out`) e os diretórios temporários `work/` e `cache/` do benchmark.
+
+### Removed
+- Removidos os diretórios `cenario-1-vibecoding/` e `cenario-2-agente-engenheiro/` da rodada preliminar (modelo único), substituídos pelos snapshots em `runs/`.
+- Removidos `sync_traces.py`, `.agents/system_instruction.md` e os arquivos `trace_langfuse.json`, eliminando a dependência do Langfuse.
+
+---
+
+## [develop] - 2026-06-07
+
+> PR #8 (`feature/code-generation` → `develop`)
+> Commits: `880cff2` → `e887aa5`
+
 ### Added
 - Gerado `cenario-1-vibecoding/sonar_output.json`: métricas SonarQube extraídas via API REST após execução do `sonar-scanner-cli` (Docker) — coverage 72.7%, bugs 0, vulnerabilidades 0, code smells 2, complexidade ciclomática 29, complexidade cognitiva 18, dívida técnica 12 min.
 - Gerado `cenario-2-agente-engenheiro/sonar_output.json`: métricas SonarQube extraídas via API REST — coverage 87.7%, bugs 0, vulnerabilidades 0, code smells 1, complexidade ciclomática 81, complexidade cognitiva 63, dívida técnica 10 min.
@@ -16,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Atualizado `README.md` com seção de Resultados SonarQube (Rodada 1 — 2026-06-07): tabela comparativa completa com as métricas extraídas dos `sonar_output.json` de ambos os cenários e análise dos destaques.
 - Atualizado `README.md` com dados reais da branch: modelos e temperaturas efetivamente usados, resultados dos testes de ambos os cenários, estrutura completa de arquivos do repositório e tabela comparativa de métricas apuradas.
 - Atualizado `Changelog.md` para refletir o histórico completo de commits.
+- Removida do `README.md` a tabela preliminar de resultados de 2026-06-04, mantendo apenas a Rodada 1 consolidada (`e887aa5`).
+
+### Removed
+- Removido `cenario-2-agente-engenheiro/coverage.out` do versionamento (`e887aa5`).
 
 ---
 
