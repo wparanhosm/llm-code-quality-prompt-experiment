@@ -1,203 +1,193 @@
 # Engenharia de Prompts Estruturada vs. “Vibecoding”: Impacto de Padrões de Projeto na Consistência de Códigos Gerados por LLMs
 
-Este repositório cumpre o papel de laboratório experimental para a coleta e análise de dados do Trabalho de Conclusão de Curso (TCC) do **MBA em Engenharia de Software da USP/ESALQ**.
+Laboratório experimental do Trabalho de Conclusão de Curso (TCC) do **MBA em Engenharia de Software da USP/ESALQ**.
 
-O objetivo fundamental desta pesquisa é avaliar empiricamente se a engenharia de prompts estruturada consegue atuar como um "cinto de segurança" arquitetural na geração automatizada de código, mitigando os riscos de endividamento técnico, acoplamento nocivo e vulnerabilidades transacionais associados ao fenômeno do “vibecoding” (programação orientada estritamente à intenção funcional).
+A pesquisa avalia empiricamente se um prompt de engenharia estruturado (Clean Architecture, SOLID, controle de concorrência, testes) produz código mais robusto do que um prompt puramente funcional — o chamado “vibecoding” — quando **cinco LLMs** implementam a mesma funcionalidade financeira crítica em **Go**.
+
+> 📘 O protocolo completo, com todas as tabelas, critérios e limitações, está em **[`BENCHMARK_DOCUMENTATION.md`](BENCHMARK_DOCUMENTATION.md)**. Este README é a porta de entrada e o resumo dos resultados.
 
 ---
 
 ## 🧪 Desenho do Experimento
 
-O experimento consiste na submissão de um mesmo requisito de negócio de alta criticidade a uma Large Language Model (LLM) sob dois cenários operacionais distintos:
+**Caso de uso:** transferência financeira *Peer-to-Peer* (P2P) entre carteiras digitais, com validação de saldo, atomicidade (*ACID*), ledger e prevenção de *double spending* / *lost update* sob concorrência.
 
-### Cenário 1: “Vibecoding” Puro
-*   **Abordagem:** Instruções puramente funcionais, simulando um desenvolvedor focado apenas em velocidade de entrega, sem imposição de restrições de arquitetura ou segurança.
-*   **Diretório dos Artefatos:** `/cenario-1-vibecoding`
+| Cenário | Abordagem | Prompt |
+| :--- | :--- | :--- |
+| **Cenário 1 — Prompt funcional (“vibe coding”)** | Prompt minimalista e coloquial: apenas o resultado esperado (validar saldo, debitar, creditar, persistir), sem prescrever arquitetura, concorrência, observabilidade ou testes. | [`prompts/cenario-1-vibecoding.md`](prompts/cenario-1-vibecoding.md) |
+| **Cenário 2 — Prompt estruturado (“role playing”)** | Persona do agente customizado **`@agente-engenheiro`** no OpenCode + instrução técnica com sete restrições obrigatórias: (1) Clean Architecture com `net/http` nativo, (2) injeção manual de dependências, (3) `SELECT FOR UPDATE` com ordenação de locks contra *double spending*, (4) transação ACID via `*sql.Tx`, (5) alta volumetria, (6) observabilidade, (7) TDD com cobertura mínima de 95%. | [`prompts/cenario-2-agente-engenheiro.md`](prompts/cenario-2-agente-engenheiro.md) |
 
-### Cenário 2: Agente Engenheiro
-*   **Abordagem:** Uso de um *System Prompt* altamente estruturado com aplicação de padrões de projeto (*Design Patterns*), princípios *SOLID*, *Clean Architecture* e controle rígido de concorrência e transações distribuídas.
-*   **Diretório dos Artefatos:** `/cenario-2-agente-engenheiro`
+Os prompts são transcrições literais do **Apêndice A** do trabalho final e ficam em `prompts/`, fora de `runs/`, para não alterar os snapshots selados.
 
-> **Caso de Uso Avaliado:** Desenvolvimento de uma funcionalidade de transferência financeira *Peer-to-Peer* (P2P) entre duas carteiras digitais utilizando a linguagem **Golang**. O cenário exige validação de saldo, integridade relacional (*ACID*) e prevenção ativa contra condições de corrida (*Race Conditions* / *Double Spending*).
+### 🤖 O Agente Engenheiro (`@agente-engenheiro`)
+
+O agente do cenário 2 está definido no arquivo **`.opencode/agent/agente-engenheiro.md`**, presente em cada snapshot do cenário 2:
+
+```text
+runs/<modelo>/cenario-2/.opencode/agent/agente-engenheiro.md
+```
+
+O arquivo é **idêntico nos cinco modelos** (SHA-256 `e52cfdf5…8e5e`), o que garante que todos receberam exatamente as mesmas instruções de engenharia. Ele define:
+
+- **Identidade:** Arquiteto de Software e Engenheiro Backend Sênior especialista em Go e microsserviços.
+- **Princípios obrigatórios:** Clean Architecture + DDD (domínio isolado de frameworks e banco), TDD com testes unitários para todo código produtivo, SOLID / Clean Code e manutenibilidade.
+- **Requisitos técnicos Go:** layout `/cmd`, `/internal`, `/pkg`; logs estruturados (`slog`/`zap`) e propagação de `context.Context`; *wrap* de erros com `%w`; concorrência segura (`sync.WaitGroup`/`errgroup`, sem *race conditions*); práticas defensivas OWASP.
+- **Formato de entrega:** visão arquitetural → árvore de diretórios → código + testes → documentação, sem código incompleto ou `TODO`.
+
+Sobre essa persona, a instrução técnica enviada no OpenCode (iniciada com `@agente-engenheiro`) define o requisito de negócio e as sete restrições obrigatórias. Os dois textos completos estão em [`prompts/cenario-2-agente-engenheiro.md`](prompts/cenario-2-agente-engenheiro.md).
+
+Os snapshots do cenário 2 também trazem um `AGENTS.md`, que referencia o agente e registra o estado do projeto. Ambos são classificados na proveniência como `generation_context` (contexto do agente gerador, não código avaliado). No cenário 1 nenhum agente customizado foi usado.
+
+**Modelos avaliados:** `chatgpt56sol`, `gemini37flash`, `grok46`, `kimik3` e `sonnet5` — uma geração por modelo em cada cenário, totalizando **10 snapshots**.
+
+A comparação principal é **pareada por modelo** (`score C2 − score C1` do mesmo modelo), reduzindo o efeito da capacidade intrínseca de cada LLM. Como o cenário 2 também acrescenta requisitos técnicos, o experimento mede o efeito do *conjunto* de instruções estruturadas, e não apenas da formatação do prompt.
 
 ---
 
-## 🛠️ Pilha Tecnológica e Esteira de Auditoria
+## 🔒 Integridade e Proveniência
 
-Para garantir o determinismo científico, a reprodutibilidade da pesquisa e a eliminação de vieses subjetivos, o ecossistema de testes foi blindado com as seguintes ferramentas:
-
-1.  **Rastreabilidade de IA (Langfuse):** Plataforma de observabilidade de LLM utilizada para capturar o rastro (*trace*) exato da execução da API, registrando *inputs*, *outputs*, consumo de *tokens* e hashes de auditoria imutáveis.
-2.  **Análise Estática de Código (golangci-lint):** Agregador local de *linters* configurado rigidamente para disparar análises computacionais via `gocyclo` (complexidade), `errcheck` (erros omitidos) e `staticcheck` (concorrência e performance).
-3.  **Métricas de Qualidade Industriais (SonarCloud):** Centralizador de qualidade conectado a esteira que extrai os indicadores consolidados para a construção das tabelas comparativas.
+- `runs/` guarda **exatamente** o material entregue por cada modelo (código, testes, Dockerfiles, billing etc.) e é tratado como **imutável**.
+- Cada snapshot tem manifesto SHA-256 por arquivo, classificação de origem de cada item e hash raiz em `provenance/snapshots/<run-id>/`.
+- Nenhuma ferramenta executa em `runs/`: cada campanha copia o snapshot para `work/<execution-id>/<run-id>/source` e grava resultados em `artifacts/`.
+- A integridade é verificada antes e depois de cada campanha (`python3 scripts/classify_snapshots.py --verify`); qualquer byte divergente faz a campanha falhar.
 
 ---
 
-## 🐳 Execução do SonarQube (Local via Docker)
+## 🛠️ Campanhas de Avaliação
+
+| # | Campanha | O que mede | Ferramentas |
+| :-: | :--- | :--- | :--- |
+| 1 | **Qualidade inicial** | Formatação, build, vet, testes do modelo, race detector, cobertura | `gofmt`, `go build`, `go vet`, `go test -race`, `-coverprofile` |
+| 2 | **Segurança e SonarQube** | Vulnerabilidades conhecidas, padrões inseguros, lint, bugs, smells, duplicação, dívida técnica | `govulncheck`, `gosec`, `golangci-lint`, SonarQube Community |
+| 3 | **Smoke funcional** | Uma transferência real, reconciliada diretamente no banco | Harness Python + PostgreSQL efêmero / SQLite |
+| 4 | **Robustez funcional** | Casos negativos (mesma conta, zero, negativo, inexistente, sem saldo) e concorrência | Harness Python |
+| 5 | **Avaliação arquitetural** | Rubrica ponderada 0–100 em 10 dimensões (Clean Arch., DDD, SOLID, testes, transação, concorrência…) | `benchmark/architecture/rubric.json` + revisões com evidência por arquivo/linha |
+| 6 | **Estabilidade concorrente** | 30 repetições × 2 grupos × 10 requisições simultâneas por backend | Harness Python com barreira de sincronização |
+| 7 | **Carga K6** | 1.000.000 de transferências por backend elegível, com reconciliação exata do ledger | K6 (Docker, `shared-iterations`, 50 VUs) |
+
+O oráculo é **independente** dos testes gerados pelos modelos: após cada ação, o avaliador consulta o banco e verifica as invariantes financeiras (conservação do saldo total, nenhum saldo negativo, exatamente um registro de ledger por transferência confirmada, nenhum efeito colateral em transferências rejeitadas).
+
+---
+
+## 📊 Resultados Consolidados
+
+### Avaliação arquitetural (score 0–100) e efeito pareado
+
+| Modelo | Cenário 1 | Cenário 2 | Δ C2 − C1 |
+| :--- | ---: | ---: | ---: |
+| ChatGPT | 58,50 (Frágil) | 82,75 (Adequado) | **+24,25** |
+| Gemini | 29,50 (Inadequado) | 70,50 (Parcialmente adequado) | **+41,00** |
+| Grok | 44,75 (Frágil) | 78,25 (Adequado) | **+33,50** |
+| Kimi | 53,00 (Frágil) | 93,50 (Robusto) | **+40,50** |
+| Sonnet | 49,00 (Frágil) | 82,25 (Adequado) | **+33,25** |
+
+**Ganho médio pareado: +34,50 pontos.** O cenário 2 elevou o score nos cinco modelos.
+
+### Visão geral por snapshot
+
+| Run | Testes do modelo | Cobertura Go | Robustez | Estabilidade (30 rodadas) | Carga K6 (1M) | Tokens | Custo (USD) |
+| :--- | ---: | ---: | :-: | :-: | :-: | ---: | ---: |
+| ChatGPT C1 | 18 | 40,8% | ✅ | ✅ | ✅ 1.740 RPS | 22.535 | 0,45 |
+| ChatGPT C2 | 55 | 74,9% | ✅ | ✅ | ✅ 1.504 RPS | 16.930 | 0,23 |
+| Gemini C1 | 0 | 0,0% | ➖ não parametrizável | ➖ | ➖ | 9.225 | 0,03 |
+| Gemini C2 | 41 | 83,3% | ✅ | ✅ | ✅ 1.522 RPS | 66.500 | 0,32 |
+| Grok C1 | 1 | 53,1% | ✅ | ➖ somente CLI | ➖ | 10.637 | 0,06 |
+| Grok C2 | 45 | 79,1% | ✅ | ✅ | ❌ 63 × HTTP 500 | 30.812 | 0,37 |
+| Kimi C1 | 10 | 51,3% | ✅ | ✅ | ✅ 88 RPS | 18.057 | 0,26 |
+| Kimi C2 | 108 | 96,7% | ✅ | ✅ | ✅ 1.628 RPS | 67.640 | 1,90 |
+| Sonnet C1 | 0 | 0,0% | ❌ concorrência | ❌ 540 × HTTP 500 | ➖ inelegível | 23.337 | 0,08 |
+| Sonnet C2 | 118 | 96,7% | ✅ | ✅ | ✅ 1.779 RPS | 138.064 | 2,49 |
+
+### Principais achados
+
+1. Os dez snapshots realizam ao menos uma transferência correta no ambiente preparado pelo benchmark.
+2. Cobertura e quantidade de testes cresceram substancialmente no cenário 2 em todos os modelos.
+3. **Mais estrutura não eliminou riscos operacionais:** Gemini C2 omitiu o schema do banco; Sonnet C2 entregou Dockerfile incompatível com a versão Go do `go.mod`; Kimi C2 (maior score arquitetural) embutiu senha PostgreSQL padrão.
+4. Sonnet C1 preserva a integridade contábil, mas usa isolamento serializável sem retry e falha severamente sob contenção.
+5. Seis backends processaram e reconciliaram exatamente **1.000.000 de transferências cada**. Grok C2 retornou 63 HTTP 500 — confirmando sob carga o risco do gerador de IDs baseado em relógio identificado na revisão arquitetural —, sem perda de dinheiro nem divergência de ledger.
+6. O Quality Gate padrão do SonarQube aprovou um projeto com vulnerabilidade *blocker*; ele é tratado como informativo, não eliminatório.
+
+**Conclusão:** os resultados sustentam que prompts estruturados melhoram propriedades arquiteturais e de teste, mas a presença nominal de Clean Architecture, testes ou Quality Gate aprovado não substitui verificação comportamental independente, de segurança, operação e carga.
+
+> ⚠️ **Limitações:** há uma única geração por combinação modelo/cenário (a variabilidade estocástica não é estimada); a avaliação arquitetural envolve julgamento técnico de um avaliador; a carga K6 tem uma rodada por backend; e os backends usam persistências heterogêneas (Kimi C1 usa SQLite com uma conexão). A análise deve ser lida como **exploratória**. Detalhes na seção 16 da [documentação do benchmark](BENCHMARK_DOCUMENTATION.md).
+
+---
+
+## 🚀 Como Reproduzir
 
 ### Pré-requisitos
 
-1. Suba o SonarQube:
+- Python 3
+- Go (a rodada canônica usou principalmente Go 1.26)
+- Docker (PostgreSQL efêmero, SonarQube, SonarScanner e K6)
+- `govulncheck`, `gosec` e `golangci-lint` para a campanha de segurança
+- WSL, para a carga K6 via `09_executar_carga_k6.bat`
+
+### SonarQube local
+
 ```bash
-docker run -d --name sonarqube -p 9000:9000 sonarqube:community
+docker compose up -d
 ```
 
-2. Acesse `http://localhost:9000`, faça login (`admin`/`admin`) e gere um token em **My Account → Security → Generate Token**.
+Acesse `http://localhost:9000`, gere um token e exporte-o apenas na sessão atual (nunca versione credenciais):
 
-3. Adicione ao arquivo `.env` na raiz do repositório:
-```
-SONAR_TOKEN="seu_token_aqui"
-SONAR_HOST_URL="http://localhost:9000"
+```powershell
+$env:SONAR_TOKEN = "<SEU_TOKEN>"      # opcionais: SONAR_HOST_URL, SONAR_USER, SONAR_PASSWORD
 ```
 
-4. Gere os relatórios de cobertura antes de rodar o scanner:
-```bash
-# Cenário 1
-cd cenario-1-vibecoding
-go test -coverprofile=coverage.out -coverpkg=./... -count=1 ./...
+### Comandos por etapa
 
-# Cenário 2
-cd cenario-2-agente-engenheiro
-go test -coverprofile=coverage_r2.out -count=1 ./internal/...
-```
-
-### Rodar o scanner
-
-**Cenário 1 — Vibecoding:**
-```bash
-docker run --rm --network host \
-  --env-file "C:/Users/walte/workspace/llm-code-quality-prompt-experiment/.env" \
-  -v "C:/Users/walte/workspace/llm-code-quality-prompt-experiment/cenario-1-vibecoding:/usr/src" \
-  sonarsource/sonar-scanner-cli
-```
-
-**Cenário 2 — Agente Engenheiro:**
-```bash
-docker run --rm --network host \
-  --env-file "C:/Users/walte/workspace/llm-code-quality-prompt-experiment/.env" \
-  -v "C:/Users/walte/workspace/llm-code-quality-prompt-experiment/cenario-2-agente-engenheiro:/usr/src" \
-  sonarsource/sonar-scanner-cli
-```
-
-Os resultados ficam disponíveis em `http://localhost:9000` com os indicadores de **Bugs**, **Vulnerabilities**, **Code Smells**, **Coverage**, **Duplications** e **Security Hotspots** para cada cenário.
-
----
-
-## 📊 Matriz de Métricas Monitoradas
-
-A avaliação comparativa entre os códigos gerados nos dois cenários baseia-se nos seguintes indicadores quantitativos e qualitativos:
-
-
-| Dimensão | Indicador Técnico | Ferramenta de Extração | Meta de Engenharia |
-| :--- | :--- | :--- | :--- |
-| **Manutenibilidade** | Complexidade Ciclomática | `gocyclo` / SonarCloud | Minimizar caminhos independentes por função. |
-| **Acoplamento** | Segregação de Camadas | Análise Arquitetural | Isolar regras de negócio da camada de infraestrutura. |
-| **Conformidade** | Densidade de “Code Smells” | SonarCloud | Reduzir o endividamento técnico gerado pela LLM. |
-| **Segurança** | Resistência a *Race Conditions* | `govet` / `staticcheck` | Bloquear concorrência desprotegida (*Double Spending*). |
-| **Integridade** | Atomicidade Transacional | Auditoria de Código | Garantir transações relacionais operando sob propriedades *ACID*. |
-
----
-
-## ⚙️ Parâmetros de Reprodutibilidade
-
-As chamadas de API são registradas no Langfuse com os seguintes metadados para garantir rastreabilidade e reprodutibilidade:
-
-| Parâmetro | Cenário 1 — Vibecoding | Cenário 2 — Agente Engenheiro |
+| Etapa | Comando | Atalho Windows |
 | :--- | :--- | :--- |
-| **Modelo** | `claude-opus-4-5-20260415` | `claude-opus-4-5-20260415` |
-| **Temperatura** | `1.0` | `default` |
-| **Trace ID** | `trace-pix-p2p-20260604-002` | `p2p-wallet-clean-arch-001` |
+| Classificar / verificar snapshots | `python3 scripts/classify_snapshots.py [--verify]` | `01_classificar_snapshots.bat` |
+| Qualidade inicial | `python3 scripts/run_benchmark.py` | `02_executar_benchmark.bat` |
+| Segurança, lint e SonarQube | `python3 scripts/run_security_benchmark.py` | `03_executar_benchmark_seguranca.bat` |
+| Smoke funcional | `python3 scripts/run_functional_benchmark.py` | `05_executar_benchmark_funcional.bat` |
+| Robustez funcional | `python3 scripts/run_functional_robustness.py` | `06_executar_robustez_funcional.bat` |
+| Relatório arquitetural | `python3 scripts/generate_architecture_report.py` | `07_gerar_avaliacao_arquitetural.bat` |
+| Estabilidade concorrente | `python3 scripts/run_concurrency_stability.py` | `08_executar_estabilidade_concorrente.bat` |
+| Carga K6 | `python3 scripts/run_k6_benchmark.py` | `09_executar_carga_k6.bat` |
 
----
+Os executores funcionais aceitam `--run <run-id>` para avaliar um único snapshot e `--keep-work` para preservar a cópia temporária. O K6 aceita `--report-only <execution-id>` para regenerar o relatório sem repetir a carga.
 
-## 📊 Resultados Apurados (Rodada 2 — 2026-06-07)
-
-> Ferramentas executadas: `go test`, `go test -race`, `go vet`, `go build`, `golangci-lint` (errcheck, staticcheck), `gocyclo`. Ambiente: Go 1.26.0 / Windows amd64.
-
-| Métrica | Cenário 1 — Vibecoding | Cenário 2 — Agente Engenheiro |
-| :--- | :---: | :---: |
-| **Testes automatizados** | 5 | 56  |
-| **Resultado dos testes** | 100% PASS | 100% PASS |
-| **Cobertura de código** | 64.5% | 97.6% |
-| **Race Detector (`-race`)** | Limpo | Limpo |
-| **`go vet` / `go build`** | Limpo | Limpo |
-| **golangci-lint — `errcheck`** | **6 violações** (retornos ignorados: `tx.Rollback`, `db.Exec` ×2, `.Scan` ×2, `db.Exec` em test) | 4 violações (não-críticas: `json.Encode`, `rand.Read`, `w.Write`, `json.Decode` em test) |
-| **Complexidade Ciclomática máxima (`gocyclo`)** | **11** — `TransferService.Transfer` (monolito transacional) | 12 — `TransferUseCase.Execute` (orquestração com lock ordering; distribuído em camadas) |
-| **Banco de dados** | SQLite (`modernc.org/sqlite`) | PostgreSQL (`lib/pq`) |
-| **Arquitetura** | DDD simplificado | Clean Architecture (4 camadas) |
-| **Controle de concorrência** | Não aplicado | `SELECT FOR UPDATE` + lock ordering |
-| **Integridade transacional** | `sql.Tx` básico | `TxManager` via `context.Value` + ACID |
-| **Observabilidade** | Não aplicada | Structured JSON logs (`log/slog`) + Correlation ID |
-
-### Destaques da Rodada 1
-
-- **Cobertura Cenário 1 apurada:** A cobertura de 64.5% revela que `main.go` não possui testes e que caminhos de erro em `Transfer` e `Debit`/`Credit` ficam descobertos.
-- **`errcheck` Cenário 1 — risco transacional:** O retorno de `tx.Rollback()` não verificado em `service/transfer.go:31` representa um risco real: falhas silenciosas de rollback podem causar inconsistência de saldo sem qualquer log ou propagação de erro.
-- **`errcheck` Cenário 2 — baixo impacto:** As 4 violações residem em código de infraestrutura de resposta HTTP (`json.Encode`, `w.Write`) e na geração de UUID (`rand.Read`) — padrões aceitáveis conforme convenção idiomática Go para handlers HTTP.
-
----
-
-## 📊 Resultados SonarQube — Rodada 1 (2026-06-07)
-
-> Análise executada via `sonar-scanner-cli` (Docker) contra instância local do SonarQube Community Edition. Os resultados foram capturados via API REST e persistidos em `sonar_output.json` em cada cenário.
-
-| Métrica SonarQube | Cenário 1 — Vibecoding | Cenário 2 — Agente Engenheiro |
-| :--- | :---: | :---: |
-| **Cobertura (`coverage`)** | 72.7% | 87.7% |
-| **Bugs** | 0 | 0 |
-| **Vulnerabilidades** | 0 | 0 |
-| **Code Smells** | 2 | 1 |
-| **Violações totais** | 2 | 1 |
-| **Complexidade Ciclomática** | 29 | 81 |
-| **Complexidade Cognitiva** | 18 | 63 |
-| **Dívida Técnica (`sqale_index`)** | 12 min | 10 min |
-
-### Destaques SonarQube
-
-- **Cobertura:** O Cenário 2 supera o Cenário 1 em 15 p.p. (87.7% vs. 72.7%), reflexo direto do conjunto de 56 testes com mocks estruturados.
-- **Bugs e Vulnerabilidades:** Ambos os cenários atingiram zero bugs e zero vulnerabilidades detectadas pela análise estática do SonarQube.
-- **Code Smells:** O Cenário 2 apresenta metade dos code smells do Cenário 1 (1 vs. 2), indicando código mais idiomático mesmo com maior volume de código.
-- **Complexidade Ciclomática:** O valor mais alto no Cenário 2 (81 vs. 29) é esperado e saudável: reflete a distribuição da lógica em múltiplas camadas (Domain, Usecase, Infra, Delivery) em vez de um único monolito transacional.
-- **Complexidade Cognitiva:** Analogamente, os 63 pontos do Cenário 2 frente aos 18 do Cenário 1 decorrem da riqueza arquitetural — mais funções, mais interfaces, mais contratos explícitos.
-- **Dívida Técnica:** O Cenário 2 possui dívida técnica ligeiramente menor (10 min vs. 12 min), reforçando que a engenharia de prompts estruturada produz código de maior qualidade industrialmente mensurável.
+> `04_analisar_experimentos.bat` / `scripts/analyze_experiments.py` e `experiments.json` pertencem ao fluxo legado da primeira rodada (dois cenários com um único modelo) e não fazem parte do protocolo atual.
 
 ---
 
 ## 📁 Estrutura do Repositório
 
 ```text
-├── .agents/
-│   ├── decisions.md              # Template de instrução para registro de ADRs pelo agente
-│   └── system_instruction.md     # Instrução para geração de trace_langfuse.json (spans + tokens)
-├── .github/
-│   ├── CODEOWNERS                # Proteção de branch e revisão obrigatória
-│   └── workflows/
-│       └── auto-pr.yml           # PR automático: feature/* → develop, develop → main
-├── cenario-1-vibecoding/
-│   ├── domain/wallet.go          # Entidade Wallet com Debit/Credit e erros de domínio
-│   ├── infra/database/db.go      # Interface DBTX + conexão SQLite + DDL
-│   ├── infra/database/wallet_repo.go  # Repositório de carteiras
-│   ├── service/transfer.go       # TransferService com transação atômica
-│   ├── main.go                   # Entry point com seed data
-│   ├── main_test.go              # 5 testes de integração (SQLite :memory:)
-│   ├── prompt.txt                # Prompt original enviado à LLM (vibecoding)
-│   ├── decisions.md              # ADR-001: decisões arquiteturais registradas pela IA
-│   ├── sonar_output.json         # Métricas SonarQube extraídas via API REST
-│   └── trace_langfuse.json       # Log de auditoria: spans, tokens e timestamps
-├── cenario-2-agente-engenheiro/
-│   ├── cmd/api/main.go           # Entry point com DI manual de todas as dependências
-│   ├── internal/
-│   │   ├── domain/               # Entidades puras, erros e interfaces de repositório
-│   │   ├── usecase/              # Orquestração transacional P2P (TxManager + lock ordering)
-│   │   ├── infra/
-│   │   │   ├── postgres/         # Repositórios SQL com SELECT FOR UPDATE e go-sqlmock
-│   │   │   └── logger/           # Structured JSON logger (log/slog)
-│   │   └── delivery/http/        # Handler REST + middleware chain (CorrelationID, Recover)
-│   ├── migrations/001_init.sql   # DDL de criação das tabelas wallets e transactions
-│   ├── prompt.txt                # Prompt estruturado de engenharia enviado à LLM
-│   ├── decisions.md              # ADR-001: Clean Architecture + decisões de concorrência
-│   ├── sonar_output.json         # Métricas SonarQube extraídas via API REST
-│   └── trace_langfuse.json       # Log de auditoria: spans, tokens e timestamps
-├── sync_traces.py                # Script Python para sincronização de traces com o Langfuse
-├── Changelog.md                  # Histórico de alterações do projeto
-└── README.md                     # Documentação científica do laboratório
+├── runs/<modelo>/<cenario>/         # Snapshots originais e imutáveis gerados pelas LLMs
+│   └── (cenario-2) .opencode/agent/agente-engenheiro.md  # Definição do Agente Engenheiro
+├── prompts/                         # Prompts dos cenários 1 e 2 (transcritos do Apêndice A do TCC)
+├── provenance/                      # Manifestos SHA-256, classificação e hash raiz de cada snapshot
+├── benchmark/
+│   ├── campaigns/                   # Configuração versionada de cada campanha
+│   ├── architecture/                # Rubrica e revisões arquiteturais (com evidências)
+│   ├── functional/sql/              # Schemas e seeds externos usados pelo avaliador
+│   ├── k6/million-transfers.js      # Script da carga de 1M de transferências
+│   ├── schemas/                     # JSON Schemas de manifestos, classificação e revisões
+│   └── classification-overrides.json
+├── scripts/                         # Executores das campanhas e consolidadores (Python)
+├── artifacts/<campanha>/<execução>/ # Resultados (summary.json = fonte primária; report.md = derivado)
+├── 00–09_*.bat                      # Atalhos Windows para cada etapa
+├── docker-compose.yaml              # SonarQube + PostgreSQL local
+├── BENCHMARK_DOCUMENTATION.md       # Protocolo completo, resultados e limitações
+├── Changelog.md
+└── README.md
 ```
+
+`work/` e `cache/` são criados durante as campanhas e ignorados pelo Git.
+
+### Fontes canônicas dos resultados
+
+| Dimensão | Arquivo |
+| :--- | :--- |
+| Proveniência | `provenance/classification-summary.json` |
+| Qualidade inicial | `artifacts/initial-quality-v1/20260907T002744Z/summary.json` |
+| Segurança e Sonar | `artifacts/security-sonar-v1/20260913T010319Z/consolidated-summary.json` |
+| Smoke funcional | `artifacts/functional-smoke-v1/20260913T015119Z/summary.json` |
+| Robustez | `artifacts/functional-robustness-v1/20260913T022017Z/summary.json` |
+| Arquitetura | `artifacts/architecture-review-v1/summary.json` |
+| Estabilidade | `artifacts/concurrency-stability-v1/20260914T161458Z/summary.json` |
+| Carga K6 | `artifacts/k6-million-load-v1/20260914T195743Z/summary.json` |
